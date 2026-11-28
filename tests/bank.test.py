@@ -31,6 +31,11 @@ try:
     # ---- the real bank
     code, out = run("--root", HERE)
     check(code == 0 and "ALL BANK RULES PASS" in out, "real bank: every bank rule passes (exit 0)")
+    # rule 9 in the shipped data, with the checker's own loader and rule (every class of data/levels.json has its file)
+    classes, real = C.load_bank(os.path.join(HERE, "data"))
+    names = [l["name"] for l in json.load(open(os.path.join(HERE, "data", "levels.json"), encoding="utf-8"))["levels"]]
+    check([c for c, _ in classes] == names and not C.check_sizes(classes, C.MIN_PER_CLASS),
+          "rule 9, shipped data: every class in data/levels.json has at least 100 live rows (" + ", ".join(f"{c} {n}" for c, n in classes) + ")")
 
     # ---- the bank from before the cleanup, taken from git history
     pre = os.path.join(TMP, "pre")
