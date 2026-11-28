@@ -37,22 +37,9 @@ OPTIONS = 4
 SHOW = 30                             # problems listed per rule (the counts always cover all of them)
 
 
-# ---------------- the one definition of "similar" ----------------
-# Shared by FAILSPAN, BridgeWorks and EcosSynthetica. It is exactly the rule of the script behind commit 76b4714:
-# two questions are SIMILAR when their English text is the same once every number is replaced by '#' (case, extra
-# spaces and trailing ? . : ! ignored; superscript/subscript digits count as digits; a number may be negative,
-# have a decimal point or thousands commas, or be a fraction like 3/4; ½ ¼ ¾ ⅓ ⅔ ⅛ are numbers too).
-# Their NUMBERS are the numbers in the text, in order; two similar questions with the same numbers are a repeat.
-_SUP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉", "01234567890123456789")
-_NUM = re.compile(r"[-−]?\d+(?:[.,]\d+)*(?:\s*/\s*\d+)?|[½¼¾⅓⅔⅛]")
-
-
-def similar_key(text):
-    """(shape, numbers): questions with the same shape are similar; the same shape and numbers is a repeat."""
-    t = text.translate(_SUP).lower()
-    nums = tuple(n.replace("−", "-").replace(" ", "") for n in _NUM.findall(t))
-    shape = re.sub(r"\s+", " ", _NUM.sub("#", t)).strip().rstrip("?.:!").strip()
-    return shape, nums
+# ---------------- the one definition of "similar": tools/similar.py ----------------
+sys.dont_write_bytecode = True        # importing it must not leave a __pycache__ in tools/ (this checker never writes)
+from similar import similar_key  # noqa: E402  (shared with BridgeWorks and EcosSynthetica)
 
 
 # ---------------- loading ----------------

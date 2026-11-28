@@ -11,8 +11,9 @@
 
 Same pattern as BridgeWorks (tools/export_web.py there):
 - a question lives in one class only (the lowest class it appears in);
-- at most CAP questions of one "kind" (same text, other numbers) per class and subject, and no more than
-  CAP near-same ones (word overlap >= NEAR) -> look-alikes are left out, the best (first) ones are kept;
+- at most CAP questions of one "kind" per class and subject (kind = similar_key() from tools/similar.py, the bank
+  rule: the same wording once numbers are replaced), and no more than CAP near-same ones (word overlap >= NEAR,
+  a separate, stricter filter) -> look-alikes are left out, the best (first) ones are kept;
 - classes 11, 12, NIT (13), IIT (14) and BE (15) keep the most questions (CAP_HIGH), still without repeats.
 Classes 11 and 12 also get NEET Data Hub questions (Physics, Chemistry, Biology; read-only from
 Projects/NEET_Data_Hub), appended after the old rows: nothing already in the game, one per kind, no near-same,
@@ -27,6 +28,9 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(HERE, "tools"))
+sys.dont_write_bytecode = True                   # no __pycache__ left in tools/
+from similar import similar_key  # noqa: E402  (imported before BridgeWorks goes first on the path)
 BRIDGEWORKS = os.path.join(os.path.dirname(HERE), "MODIS_BridgeWorks")
 sys.path.insert(0, BRIDGEWORKS)
 from game import question_bank  # noqa: E402
@@ -42,6 +46,13 @@ PROJECT = {8: 1, 9: 2, 10: 3, 11: 4, 12: 5}      # Classes 8-12 one bridge proje
 CAP = 2                         # classes 1-10 and Expert, same as BridgeWorks
 CAP_HIGH = int(os.environ.get("CAP_HIGH", 2))   # owner rule (28-Nov-2026): at most 2 similar questions in the whole bank
 HIGH = {11, 12, 13, 14, 15}
+# NEAR: near-same = at least this share of words in common (Jaccard of the word sets), within a class and subject.
+# A stricter quality filter than similar_key(), kept separate on purpose: it also catches the same template with
+# another word or substance (BF3 vs SF4), which the bank rule lets through. Known quirk, left as it is: _WORDS takes
+# superscript and subscript digits as letters (Python counts them as alphanumeric, not as a digit for \d), so a
+# superscript two becomes a "word" of its own and H2SO4 written with subscripts is one word unlike plain H2SO4. It
+# misses 3 pairs the bank rule flags in the shipped bank (NIT rows 3843/3960, 4092/4093, 3569/3571) and 6 of the
+# archive's (removed, kept) pairs. Fixing it would change what a re-export keeps.
 NEAR = 0.8
 _WORDS = re.compile(r"[^\W\d_]+")
 
@@ -52,7 +63,7 @@ def quality(questions):
     count, owner, kept_words, good = {}, {}, {}, set()
     for q in by_class:
         cls, subj = q["class_level"], q["subject"]
-        kind = " ".join(_WORDS.findall(q["question"].lower()))
+        kind = similar_key(q["question"])[0]
         cap = CAP_HIGH if cls in HIGH else CAP
         if owner.setdefault((subj, kind), cls) != cls:
             continue
@@ -89,13 +100,13 @@ def neet_rows(level, subjects, rows, seen, counts):
         if r:
             words = frozenset(_WORDS.findall(r[1].lower()))
             kept.setdefault(subjects[r[0]], []).append(words)
-            kinds.add(" ".join(_WORDS.findall(r[1].lower())))
+            kinds.add(similar_key(r[1])[0])
     out = []
     for subj, q, a, b, c, dd, right, expl in found:
         s = NEET_SUBJECT[subj]
         opts = [a, b, c, dd]
         key = q.strip().lower()
-        kind = " ".join(_WORDS.findall(q.lower()))
+        kind = similar_key(q)[0]
         words = frozenset(_WORDS.findall(q.lower()))
         if key in seen or kind in kinds or right not in "ABCD" or len(set(opts)) < 4 or not all(o and o.strip() for o in opts):
             continue

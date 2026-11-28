@@ -4,7 +4,7 @@ const { spawnSync } = require("child_process"), path = require("path");
 const T = path.join(__dirname);
 const SUITES = [
   ["node", ["unlock.test.js"]], ["node", ["truss.test.js"]], ["node", ["weekly.test.js"]], ["node", ["game.test.js"]],
-  ["node", ["text.test.js"]], ["python", ["bank.test.py"]], ["python", ["game_browser.test.py"]],
+  ["node", ["text.test.js"]], ["node", ["lookalike.test.js"]], ["python", ["similar.test.py"]], ["python", ["bank.test.py"]], ["python", ["game_browser.test.py"]],
 ];
 let bad = 0, ok = 0, fail = 0, xfail = 0;
 for (const [cmd, args] of SUITES) {
