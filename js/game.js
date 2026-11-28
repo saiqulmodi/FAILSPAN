@@ -58,6 +58,7 @@
 
   let LV = [], NAMES = {}, CAT = null, HANDBOOK = null, BOOKS = null;
   const QCACHE = {};
+  const RECENT = {};                   // class -> the last 10 questions shown there (this tab only, never saved)
   let S = null;                        // saved progress
   const designs = {};                  // level (or weekly key) -> Design
   let cur = null;                      // the class or challenge being played
@@ -721,8 +722,9 @@
       c.appendChild(b);
     }
   }
-  // random order; nothing may look like any of the last 10 shown
-  function spread(items) {
+  // random order; nothing may look like any of the last 10 shown. before = the questions just shown (oldest first),
+  // so a rebuilt deck does not bring them straight back; when no candidate is free, the one seen longest ago goes first
+  function spread(items, before = []) {
     const rest = items.slice();
     for (let k = rest.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [rest[k], rest[j]] = [rest[j], rest[k]]; }
     // look-alike = same first five words, or half of the words shared (numbers ignored), as in BridgeWorks
@@ -736,12 +738,18 @@
       return any > 0 && both / any >= 0.5;
     };
     const sigs = new Map(rest.map(q => [q, sig(q)]));   // worked out once per question (phones stay fast)
-    const out = [], recent = [];
+    const out = [], recent = before.slice(-10).map(q => ({ q, s: sigs.get(q) || sig(q) }));
     while (rest.length) {
-      let k = -1;
-      for (let j = 0; j < Math.min(300, rest.length) && k < 0; j++) { const s = sigs.get(rest[j]); if (!recent.some(r => alike(s, r))) k = j; }
-      if (k < 0) k = 0;
-      const q = rest.splice(k, 1)[0]; out.push(q); recent.push(sigs.get(q)); if (recent.length > 10) recent.shift();
+      let k = -1, best = 0, bestAt = Infinity;
+      for (let j = 0; j < Math.min(300, rest.length) && k < 0; j++) {
+        // at = how recently it, or something like it, was shown (higher = later); the same question counts worse than any look-alike
+        const s = sigs.get(rest[j]); let at = -1;
+        for (let r = recent.length - 1; r >= 0; r--) if (recent[r].q === rest[j]) { at = 100 + r; break; } else if (at < 0 && alike(s, recent[r].s)) at = r;
+        const h = out.length < 10 ? before.indexOf(rest[j]) : -1; if (h >= 0) at = 200 + h;   // just shown: not again in the next 10
+        if (at < 0) k = j; else if (at < bestAt) { bestAt = at; best = j; }
+      }
+      if (k < 0) k = best;
+      const q = rest.splice(k, 1)[0]; out.push(q); recent.push({ q, s: sigs.get(q) }); if (recent.length > 10) recent.shift();
     }
     return out;
   }
@@ -749,7 +757,9 @@
     cur.subject = s;
     cur.pool = (UNLOCK_ALL ? cur.all : U.pool(cur.all, openOf(cur.level))).filter(q => s === null || q.s === s);   // open questions only
     // questions not yet answered right come first, so the bank really gets covered
-    cur.deck = spread(cur.pool.filter(q => !isDone(cur.level, q.i))).concat(spread(cur.pool.filter(q => isDone(cur.level, q.i))));
+    // the questions just shown in this class are kept out of the next 10 (a pool of 10 or fewer: only the last one)
+    const seen = (RECENT[cur.level] || []).slice(cur.pool.length > 10 ? -10 : -1), first = spread(cur.pool.filter(q => !isDone(cur.level, q.i)), seen);
+    cur.deck = first.concat(spread(cur.pool.filter(q => isDone(cur.level, q.i)), seen.concat(first).slice(-10)));
     cur.qi = 0; cur.answered = false;
     renderChips(); renderCard();
   }
@@ -765,6 +775,7 @@
   function renderCard() {
     if (!cur || cur.weekly || !cur.deck) return;
     const c = $("card"), q = cur.deck[cur.qi % Math.max(1, cur.deck.length)];
+    const seen = RECENT[cur.level] || (RECENT[cur.level] = []); if (q && seen[seen.length - 1] !== q) { seen.push(q); if (seen.length > 10) seen.shift(); }
     if (!q) { c.innerHTML = `<div class="q">${t("No questions here yet.")}</div>`; return; }
     const v = shown(q);
     const done = S.dailyDate === today() ? Math.min(DAILY_GOAL, S.dailyCount) : 0;

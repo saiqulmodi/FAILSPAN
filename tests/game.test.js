@@ -19,14 +19,20 @@ const slice = (from, to) => {
 // a little game: S, LV, cur and the functions exactly as written in game.js; page-only helpers are no-ops
 const Game = new Function("U", "LV", "S", "fetch", `
   const QCACHE = {}, designs = {}; let cur = null; const UNLOCK_ALL = false;
+  ${slice("  const RECENT = {};", "\n")}
   const idxOf = level => LV.findIndex(l => l.l === level);
-  const renderChips = () => {}, renderCard = () => {};
+  const renderChips = () => {};
+  // renderCard(): only the lines that pick the card and remember it as shown, taken from game.js
+  const renderCard = () => { const $ = () => null;
+    ${slice("    const c = $(\"card\"), q = cur.deck[", "    if (!q)")} return q; };
   ${slice("  const DONE = {};", "  const coverage")}
   const openOf = level => U.state(LV, S, idxOf(level));
   ${slice("  async function loadLevel(", "  function newCur(")}
-  ${slice("  function spread(items)", "  function setSubject(")}
+  ${slice("  function spread(items", "  function setSubject(")}
   ${slice("  function setSubject(", "  // ---------------- question card")}
-  return { markDone, isDone, bits, loadLevel, spread, setSubject, enter: c => { cur = c; }, cur: () => cur, DONE };`);
+  // play(n): what the player sees, as in the page: the card setSubject() rendered, then "Next" (nextQ) n - 1 times
+  const play = n => { const out = [renderCard()]; for (let k = 1; k < n; k++) { cur.qi++; out.push(renderCard()); } return out; };
+  return { markDone, isDone, bits, loadLevel, spread, setSubject, play, RECENT, enter: c => { cur = c; }, cur: () => cur, DONE };`);
 const fetchFile = async url => ({ json: async () => JSON.parse(fs.readFileSync(path.join(R, url), "utf8")) });
 const idx = name => LV.findIndex(l => l.name === name);
 const lvOf = name => LV[idx(name)].l;
@@ -89,14 +95,67 @@ const repeatsWithin = (seq, w) => { let n = 0; seq.forEach((q, k) => { for (let 
       const seq = shown(G.cur().deck, n * 3); seq.forEach((q, k) => { if (k && seq[k - 1] === q) twice++; });
     }
     check(twice === 0, "pools of 2 to 10 questions (50 shuffles each, 3 rounds): never the same question twice in a row");
-    // KNOWN GAP (rule 6), found by this test: setSubject() reshuffles on every class entry or subject chip and does
-    // not remember what was just shown, so questions shown moments ago can come straight back. Pool of 20, 10 shown
-    // (answered wrong, so not moved to the back), then the player taps a subject chip / re-enters the class:
-    const S = player(idx("Class 10"), { [lvOf("Class 10")]: 10 }), G = Game(U, LV, S, fetchFile), L = lvOf("Class 11");
-    G.enter({ level: L, all: await G.loadLevel(L) }); G.setSubject(null);
-    const before = shown(G.cur().deck, 10); G.setSubject(null);
-    const after = shown(G.cur().deck, 10), back = after.filter(q => before.includes(q)).length;
-    xfail(back === 0, `re-entering a pool of 20 right after 10 were shown: none of those 10 within the next 10 (today ${back} of them come back)`);
+  }
+  // ---- 3b) a rebuilt deck remembers what was just shown (fixed 29-Nov-2026: setSubject() used to forget, and 6 of the
+  // last 10 came straight back in a pool of 20). The memory is per class, in this tab only (RECENT), never saved.
+  {
+    const L11 = lvOf("Class 11"), S = player(idx("Class 10"), { [lvOf("Class 10")]: 10 });     // Class 11: 20 open
+    let back = 0, rows = 0;
+    for (let t = 0; t < 200; t++) {
+      const G = Game(U, LV, S, fetchFile), all = await G.loadLevel(L11);
+      G.enter({ level: L11, all }); G.setSubject(null); const before = G.play(10);
+      G.enter({ level: L11, all }); G.setSubject(null); const after = G.play(10);           // the player re-enters the class
+      back += after.filter(q => before.includes(q)).length;
+      rows += after.every(q => all.slice(0, 20).includes(q)) ? 0 : 1;
+    }
+    check(back === 0 && rows === 0, `re-entering a pool of 20 right after 10 were shown: 0 of those 10 in the next 10 (200 tries, ${back} came back), still only the 20 open`);
+  }
+  {
+    const L12 = lvOf("Class 12"), S = player(idx("Class 12")), G = Game(U, LV, S, fetchFile), all = await G.loadLevel(L12);
+    const bySubj = {}; all.forEach(q => { bySubj[q.s] = (bySubj[q.s] || 0) + 1; });
+    const [a, b] = Object.entries(bySubj).filter(([, n]) => n >= 30).map(([s]) => s);
+    G.enter({ level: L12, all }); G.setSubject(a); const seq = G.play(10);
+    G.setSubject(b); seq.push(...G.play(5)); G.setSubject(a); seq.push(...G.play(10)); G.setSubject(null); seq.push(...G.play(10));
+    check(repeatsWithin(seq, 10) === 0, `subject chips ${a} -> ${b} -> back to ${a} -> all: 35 shown, no question back within 10`);
+  }
+  {
+    // a pool of 12: only 2 are fresh after 10 were shown; those come first, then the ones seen longest ago
+    const L9 = lvOf("Class 9"), all = (await Game(U, LV, player(0), fetchFile).loadLevel(L9)).slice(0, 12);   // Class 9 player: all 12 open
+    let bad = 0, firstFresh = 0;
+    for (let t = 0; t < 100; t++) {
+      const G = Game(U, LV, player(idx("Class 9")), fetchFile);
+      G.enter({ level: L9, all }); G.setSubject(null); const before = G.play(10);
+      G.enter({ level: L9, all }); G.setSubject(null); const after = G.play(12);
+      if (after.slice(0, 2).every(q => !before.includes(q))) firstFresh++;
+      if (repeatsWithin(before.concat(after), 10)) bad++;
+    }
+    check(firstFresh === 100 && bad === 0, `a pool of 12 re-entered after 10 shown: the 2 fresh ones come first (${firstFresh}/100), then no question back within 10 (${bad} bad)`);
+  }
+  {
+    // pools of 10, 3 and 1, re-entered again and again after a random number shown: no crash, never twice in a row
+    const L9 = lvOf("Class 9"), base = await Game(U, LV, player(0), fetchFile).loadLevel(L9);
+    for (const n of [10, 3, 1]) {
+      const all = base.slice(0, n), G = Game(U, LV, player(idx("Class 9")), fetchFile); let seq = [], ok = true;
+      try { for (let t = 0; t < 60; t++) { G.enter({ level: L9, all }); G.setSubject(null); seq = seq.concat(G.play(1 + (t * 7) % 13)); } } catch (e) { ok = false; }
+      const twice = seq.filter((q, k) => k && q === seq[k - 1]).length;
+      check(ok && seq.every(q => all.includes(q)) && (n === 1 ? seq.every(q => q === all[0]) : twice === 0),
+        n === 1 ? "a pool of 1, re-entered 60 times: no crash, it just shows that question" : `a pool of ${n}, re-entered 60 times: no crash, never the same question twice in a row`);
+    }
+  }
+  {
+    // the memory is per class: another class starts clean and does not wipe the first one's memory; a reload starts clean
+    const S = player(idx("Class 10"), { [lvOf("Class 10")]: 10 }), G = Game(U, LV, S, fetchFile), L11 = lvOf("Class 11"), L12 = lvOf("Class 12");
+    const a11 = await G.loadLevel(L11), a12 = await G.loadLevel(L12);
+    G.enter({ level: L11, all: a11 }); G.setSubject(null); const before = G.play(10);
+    G.enter({ level: L12, all: a12 }); G.setSubject(null); G.play(10);
+    check(G.RECENT[L12].length === 10 && G.RECENT[L12].every(q => a12.includes(q)) && G.RECENT[L11].every(q => before.includes(q)),
+      "memory per class: Class 12's memory holds only Class 12 questions, Class 11's is kept");
+    G.enter({ level: L11, all: a11 }); G.setSubject(null);
+    check(G.play(10).every(q => !before.includes(q)), "...back in Class 11 after Class 12: its last 10 still stay out of the next 10");
+    const R = Game(U, LV, JSON.parse(JSON.stringify(S)), fetchFile), r11 = await R.loadLevel(L11);   // a reload: nothing remembered
+    R.enter({ level: L11, all: r11 }); R.setSubject(null);
+    check(!R.RECENT[L11] || R.RECENT[L11].length === 1, "after a reload the memory starts empty (it is never saved)");
+    check(R.cur().deck.length === 20 && new Set(R.cur().deck).size === 20 && R.play(30).length === 30, "...and the class plays normally: 20 open, each once in the deck");
   }
   // ---- 6) a previous class with fewer than 100 live questions (made-up 60-question class; FAILSPAN has none today,
   // rule 9 keeps every class at 100 or more). Intended rule: the next class opens fully once every live question of
