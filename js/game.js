@@ -1025,7 +1025,7 @@
       try { cur.fr = cur.design.solveAt(cur.project.span / 2 + cur.design.vehicleLength() / 2); }
       catch (e) { if (!(e instanceof UnstableStructure)) throw e; cur.fr = null; setMsg(t("The frame can wobble - build more before reading forces."), "bad"); return; }
     }
-    setMsg(t("Forces at this joint with the {v} parked mid-span. Blue arrows pull (tension), red arrows push (compression). They balance: Î£F = 0.",
+    setMsg(t("Forces at this joint with the {v} parked mid-span. Blue arrows pull (tension), red arrows push (compression). They balance: ΣF = 0.",
       { v: t(cur.project.vehicle.name) }));
   }
 
