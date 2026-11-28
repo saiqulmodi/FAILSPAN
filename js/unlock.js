@@ -5,8 +5,9 @@
  * is the one just before in that order.
  * - The player picks a starting class (index s.start). It opens fully; classes below it stay locked for good.
  * - Every class above it has a demo: its first DEMO questions in row order (empty rows skipped).
- * - It opens fully once the previous class has FULL_AT distinct questions answered right (s.doneN); below
- *   that, DEMO + STEP x floor(right / STEP) questions are open. Wrong answers never count.
+ * - It opens fully once the previous class has FULL_AT distinct questions answered right (s.doneN), or all of its
+ *   live questions when it has fewer than FULL_AT (owner, 29-Nov-2026); below that, DEMO + STEP x floor(right / STEP)
+ *   questions are open, never more than the class has. Wrong answers never count.
  * - What is open is saved in s.unlock and only ever goes up: { v, full: {level: 1}, open: {level: count},
  *   half: {level: 1} }. half = a class that was half open under the old rule keeps its every-second question.
  */
@@ -15,6 +16,8 @@
   const DEMO = 10, STEP = 10, FULL_AT = 100, VERSION = 1;
 
   const blank = () => ({ v: VERSION, full: {}, open: {}, half: {} });
+  // right answers in class P (the previous class) that open the next class fully: FULL_AT, or all of P if smaller
+  const fullAt = P => Math.min(FULL_AT, P && P.n >= 0 ? P.n : FULL_AT);
 
   // what the rule gives class k now: a question count, Infinity (all), or 0 (locked)
   function rule(levels, s, k) {
@@ -22,7 +25,7 @@
     if (k === s.start) return Infinity;
     if (k < s.start) return 0;
     const right = (s.doneN || {})[levels[k - 1].l] || 0;
-    return right >= FULL_AT ? Infinity : DEMO + STEP * Math.floor(right / STEP);
+    return right >= fullAt(levels[k - 1]) ? Infinity : DEMO + STEP * Math.floor(right / STEP);
   }
 
   // saves anything newly opened; never lowers what is saved. Returns true when something changed.
@@ -74,7 +77,7 @@
     return true;
   }
 
-  const api = { DEMO, STEP, FULL_AT, VERSION, rule, update, state, pool, migrate };
+  const api = { DEMO, STEP, FULL_AT, VERSION, fullAt, rule, update, state, pool, migrate };
   root.BWUnlock = api;
   if (typeof module !== "undefined") module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -528,9 +528,9 @@
   }
   // shown in a class that is not fully open yet
   function openLine(level) {
-    const o = openOf(level), p = prevClass(level), right = Math.min(U.FULL_AT, S.doneN[p.l] || 0);
-    return t("{o} of {n} questions open. Every 10 right answers in {b} open 10 more here; 100 open all of it (now {c} right).",
-      { o: o.half ? t("Half") : o.count, n: levelN(level).toLocaleString("en-IN"), b: lname(p), c: right });
+    const o = openOf(level), p = prevClass(level), f = U.fullAt(p), right = Math.min(f, S.doneN[p.l] || 0);
+    return t("{o} of {n} questions open. Every 10 right answers in {b} open 10 more here; {f} open all of it (now {c} right).",
+      { o: o.half ? t("Half") : o.count, n: levelN(level).toLocaleString("en-IN"), b: lname(p), c: right, f });
   }
   function bRect(s) {
     const rank = idxOf(s.level), h = Math.min(world.ch * 0.55, 110 + rank * 8), road = world.ch - 70;
@@ -1097,7 +1097,7 @@
       setMsg(t("Bridge passed! The {v} crossed. Highest load {n}% of breaking.", { v: t(p.vehicle.name), n: worstPct }), "good");
       const nextLv = LV[idxOf(lvl) + 1];
       const toOpen = nextLv && !isFull(nextLv.l)
-        ? t("Answer questions here: every 10 right open 10 more questions of the next class, 100 open it fully. Now {c} right.", { c: Math.min(U.FULL_AT, S.doneN[lvl] || 0) }) : "";
+        ? t("Answer questions here: every 10 right open 10 more questions of the next class, {f} open it fully. Now {c} right.", { f: U.fullAt(LV[idxOf(lvl)]), c: Math.min(U.fullAt(LV[idxOf(lvl)]), S.doneN[lvl] || 0) }) : "";
       modal(t("🎉 Bridge passed!"), `<p style="font-size:30px;text-align:center;margin:4px" class="stars">${starText(st)}</p>
         <p>${t("The {v} crossed safely. The most loaded member reached <b>{n}%</b> of its limit.", { v: esc(t(p.vehicle.name)), n: worstPct })}</p>
         <ul><li>★ ${t("Bridge holds")}</li><li>${used <= p.par_parts ? "★" : "☆"} ${t("Built within par: {u} / {p} parts", { u: used, p: p.par_parts })}</li>

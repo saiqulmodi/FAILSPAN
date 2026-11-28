@@ -157,15 +157,23 @@ const repeatsWithin = (seq, w) => { let n = 0; seq.forEach((q, k) => { for (let 
     check(!R.RECENT[L11] || R.RECENT[L11].length === 1, "after a reload the memory starts empty (it is never saved)");
     check(R.cur().deck.length === 20 && new Set(R.cur().deck).size === 20 && R.play(30).length === 30, "...and the class plays normally: 20 open, each once in the deck");
   }
-  // ---- 6) a previous class with fewer than 100 live questions (made-up 60-question class; FAILSPAN has none today,
-  // rule 9 keeps every class at 100 or more). Intended rule: the next class opens fully once every live question of
-  // the previous class is answered right. EXPECTED FAIL: the current rule needs 100 right (FULL_AT), so with 60 it
-  // stops at 10 + 10 x 6 = 70 questions and the next class can never open fully.
+  // ---- 6) a short previous class (owner, 29-Nov-2026): the next class opens fully at 100 right answers in the
+  // previous class, or at all of its live questions when it has fewer than 100 (fixed: it used to stop at 70 of 500).
+  // Made-up classes here; FAILSPAN's real classes all have more than 100 (rule 9).
   {
-    const SM = [{ l: "A", n: 60 }, { l: "B", n: 500 }], s = { start: 0, doneN: { A: 60 }, unlock: null };
-    U.migrate(SM, s, false); U.update(SM, s);
-    const b = U.state(SM, s, 1);
-    xfail(b.full, `previous class has 60 live questions, all 60 answered right: next class fully open (today: ${b.full ? "full" : b.count + " of 500"})`);
+    const next = (prevN, right, nextN = 500) => {
+      const SM = [{ l: "A", n: prevN }, { l: "B", n: nextN }], s = { start: 0, doneN: { A: right }, unlock: null };
+      U.migrate(SM, s, false); U.update(SM, s); return U.state(SM, s, 1);
+    };
+    check(next(60, 60).full, "previous class of 60 live questions, all 60 right: the next class opens fully");
+    check(!next(60, 59).full && next(60, 59).count === 60, "previous class of 60, 59 right: the next class stays at 10 + 10 x 5 = 60");
+    check(next(100, 100).full && !next(100, 99).full && next(100, 99).count === 100, "previous class of exactly 100: full at 100 right, 99 right -> 100 open (as before)");
+    check(next(101, 100).full && !next(101, 99).full && next(101, 99).count === 100, "previous class of 101: full at 100 right, 99 right -> 100 open (as before)");
+    check(next(5, 5).full && !next(5, 4).full && next(5, 4).count === 10, "previous class of 5 live questions: needs all 5 (4 right -> still the 10-question demo)");
+    check(next(60, 59, 30).full && next(60, 59, 30).count === 30 && !next(60, 9, 30).full && next(60, 9, 30).count === 10,
+      "never more open than the class has: a 30-question class that earned 60 shows its 30 (all), with 9 right its 10-question demo");
+    check(U.fullAt({ n: 60 }) === 60 && U.fullAt({ n: 4140 }) === U.FULL_AT && U.FULL_AT === 100, "fullAt(previous class) = min(FULL_AT, its live questions); FULL_AT is still 100");
+    check(LV.every(l => U.fullAt(l) === 100), "every real FAILSPAN class has more than 100 live questions, so their threshold stays 100");
   }
   // ---- 7) starting at the highest class (Expert Engineer)
   {
