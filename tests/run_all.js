@@ -5,6 +5,7 @@ const T = path.join(__dirname);
 const SUITES = [
   ["node", ["unlock.test.js"]], ["node", ["truss.test.js"]], ["node", ["weekly.test.js"]], ["node", ["game.test.js"]],
   ["node", ["text.test.js"]], ["node", ["lookalike.test.js"]], ["python", ["similar.test.py"]], ["python", ["bank.test.py"]], ["python", ["game_browser.test.py"]],
+  ["node", ["offline.test.js"]], ["python", ["offline_browser.test.py"]],
 ];
 let bad = 0, ok = 0, fail = 0, xfail = 0;
 for (const [cmd, args] of SUITES) {

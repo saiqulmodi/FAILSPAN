@@ -1,5 +1,5 @@
 /* sw.js — Offline-first PWA service worker for SETU-SHILPA (FAILSPAN) */
-const CACHE = "setu-shilpa-v11";
+const CACHE = "setu-shilpa-v12";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -51,7 +51,9 @@ self.addEventListener("fetch", e => {
           caches.open(CACHE).then(c => c.put(e.request, copy));
         }
         return res;
-      }).catch(() => cached);
+      // neither cached nor reachable: a real answer (503, short text) instead of nothing, so the page can say so
+      }).catch(() => cached || new Response("Offline and not saved on this device yet.",
+        { status: 503, statusText: "Service Unavailable", headers: { "Content-Type": "text/plain; charset=utf-8" } }));
       return cached || network;
     })
   );

@@ -33,7 +33,7 @@ const Game = new Function("U", "LV", "S", "fetch", `
   // play(n): what the player sees, as in the page: the card setSubject() rendered, then "Next" (nextQ) n - 1 times
   const play = n => { const out = [renderCard()]; for (let k = 1; k < n; k++) { cur.qi++; out.push(renderCard()); } return out; };
   return { markDone, isDone, bits, loadLevel, spread, setSubject, play, RECENT, enter: c => { cur = c; }, cur: () => cur, DONE };`);
-const fetchFile = async url => ({ json: async () => JSON.parse(fs.readFileSync(path.join(R, url), "utf8")) });
+const fetchFile = async url => ({ ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(path.join(R, url), "utf8")) });
 const idx = name => LV.findIndex(l => l.name === name);
 const lvOf = name => LV[idx(name)].l;
 const player = (start, doneN = {}) => { const s = { start, doneN, done: {}, unlock: null }; U.migrate(LV, s, false); return s; };

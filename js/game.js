@@ -654,7 +654,9 @@
   // ---------------- entering a class ----------------
   async function loadLevel(level) {
     if (!QCACHE[level]) {
-      const d = await (await fetch(`data/q/${level}.json`)).json();
+      const r = await fetch(`data/q/${level}.json`);
+      if (!r.ok) throw new Error(`questions ${level}: HTTP ${r.status}`);
+      const d = await r.json();
       QCACHE[level] = d.q.map((row, i) => row && ({ i, s: d.s[row[0]], q: row[1], o: row[2], a: row[3], e: row[4], bn: row[5] || null })).filter(Boolean);
     }
     return QCACHE[level];
@@ -679,7 +681,17 @@
     renderClassbar(); renderChips(); renderToolbar(); renderInfo();
     if (!isFull(level)) setMsg(openLine(level));
     track("level_start", { level });
-    cur.all = await loadLevel(level);
+    const me = cur;
+    try { cur.all = await loadLevel(level); }
+    catch (e) {                                   // offline and this class was never opened online: say so, offer Retry
+      if (cur !== me) return;
+      // the full sentence and the button label even in symbols-only mode (SYM): a lone symbol would not tell why
+      $("card").innerHTML = `<div class="q" id="q-offline">${esc(t("This class needs an internet connection the first time you open it."))}</div>` +
+        `<button class="primary" id="q-retry">🔄 ${esc(t("Try again"))}</button>`;
+      $("q-retry").onclick = () => { if (cur === me) enterLevel(level); };
+      return;
+    }
+    if (cur !== me) return;
     setSubject(null);
   }
   function renderClassbar() {

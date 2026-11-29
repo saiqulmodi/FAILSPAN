@@ -64,6 +64,7 @@
     "Bridge holds": "সেতু টিকে আছে", "Built within par: {u} / {p} parts": "লক্ষ্যের মধ্যে তৈরি: {u} / {p} যন্ত্রাংশ",
     "Bridge quiz: {a} / {b} right": "সেতু কুইজ: {a} / {b} ঠিক", "is now open on the road!": "এখন রাস্তায় খুলে গেছে!",
     "Back to the road": "রাস্তায় ফেরো", "Keep improving": "আরও ভালো করো", "Try again": "আবার চেষ্টা করো",
+    "This class needs an internet connection the first time you open it.": "প্রথমবার খোলার সময় এই শ্রেণির জন্য ইন্টারনেট সংযোগ লাগবে।",
     "Second chance: show the next guided member": "দ্বিতীয় সুযোগ: পরের নির্দেশিত অংশ দেখাও",
     "The broken member is dark red. Hover or tap any member to read its force.": "ভাঙা অংশটি গাঢ় লাল। যেকোনো অংশে ট্যাপ করে তার বল পড়ো।",
     "Nothing broke - the frame could move like a mechanism, so it needs more members.": "কিছু ভাঙেনি - কাঠামো যন্ত্রের মতো নড়তে পারত, তাই আরও অংশ লাগবে।",
