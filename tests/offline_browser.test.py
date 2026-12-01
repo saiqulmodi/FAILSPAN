@@ -6,22 +6,26 @@ The game is served on one local address whose files can be switched: first the v
 taken from git history), then this folder, so a returning player's save and service worker really come from the
 previous version at the same address. Service workers run for real here. Profiles are SHORT folders (C:\\t\\fs\\..),
 because Chrome's cache breaks past the 260-character path limit.
-1) returning player (save made by BEFORE): after the update, progress, open counts and the start-class lock are exactly
-   as before; the new worker activates and caches every class; every visible button passes the click check, real clicks
+1) returning player (save and worker made by BEFORE, the live version): after the update, progress, open counts and the
+   start-class lock are exactly as before; the other games' caches on the same site (ecos-v8, bridgeworks-campus-v18,
+   added as fake caches while BEFORE runs) are kept with their files when the new worker activates, and only the old
+   setu-shilpa-v12 is deleted; the new worker activates and caches every class; every visible button passes the click check, real clicks
    open and close the windows; offline, a class missing from the worker cache AND the browser cache shows the full
    message and Retry (also in symbols-only mode, also in Bengali), the worker answers 503, Retry offline shows the
    message again, back online Retry loads the class and a question answers; offline the whole game still opens and a
    cached class works; ?unlock saves nothing.
 2) fresh player: the same offline message and Retry; two tabs never lower the saved progress.
-3) the real old-format Class 12 save (tests/old-save-class12.json): this version gives exactly what BEFORE gives.
+3) the real old-format Class 12 save (tests/old-save-class12.json): this version gives exactly what BEFORE gives, and no
+   class is locked.
 """
 import functools, io, json, os, shutil, subprocess, sys, tarfile, tempfile, threading, time
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BEFORE = "46c8a77"                                   # the live version before the offline message
-KEY, NEW_CACHE, OLD_CACHE = "failspan-v1", "setu-shilpa-v12", "setu-shilpa-v11"
+BEFORE = "1e82c10"                                   # the live version: offline message, but activate deletes every other cache
+KEY, NEW_CACHE, OLD_CACHE = "failspan-v1", "setu-shilpa-v13", "setu-shilpa-v12"
+OTHERS = ["ecos-v8", "bridgeworks-campus-v18"]        # the other games' caches on the same site
 PROF = r"C:\t\fs"                                     # short: profile folders stay well under 40 characters
 MSG_EN = "This class needs an internet connection the first time you open it."
 MSG_BN = "প্রথমবার খোলার সময় এই শ্রেণির জন্য ইন্টারনেট সংযোগ লাগবে।"
@@ -93,9 +97,12 @@ def saved(p):
 def minimap(p): return p.eval_on_selector_all("#minimap button", "bs => bs.slice(1).map(b => b.className || 'open')")
 
 def wait_sw(p, cache):
-    """the worker of this version controls the page, is activated, and its cache (the only one) holds every class"""
-    ready = f"""async () => !!(navigator.serviceWorker.controller && navigator.serviceWorker.controller.state === 'activated'
-        && (await caches.keys()).join() === '{cache}' && (await (await caches.open('{cache}')).keys()).length >= 20)"""
+    """the worker of this version controls the page, is activated, its cache is the only setu-shilpa-* one (so the
+    older one was deleted on activate) and it holds every class"""
+    ready = f"""async () => {{ const k = await caches.keys(); return !!(navigator.serviceWorker.controller
+        && navigator.serviceWorker.controller.state === 'activated' && k.includes('{cache}')
+        && k.filter(n => n.startsWith('setu-shilpa-')).join() === '{cache}'
+        && (await (await caches.open('{cache}')).keys()).length >= 20); }}"""
     end = time.time() + 180
     while not p.evaluate(ready) and time.time() < end: p.wait_for_timeout(500)
     return p.evaluate(f"""async () => ({{ keys: await caches.keys(),
@@ -153,6 +160,8 @@ try:
             for _ in range(10): answer(p)                                        # 10 right in BE: NIT opens 20
             back(p)
             w = wait_sw(p, OLD_CACHE)
+            # the other games on this site: their caches exist while BEFORE runs (fake caches, one file each)
+            p.evaluate(f"async () => {{ for (const n of {json.dumps(OTHERS)}) await (await caches.open(n)).put('/' + n + '/marker', new Response(n)); }}")
             old, old_mm = saved(p), minimap(p)
             tag = f"[{dev} returning]"
             check("Class 8" in warn and len(w["keys"]) == 1 and old["doneN"] == {str(C12): 12, str(BE): 10} and old["unlock"]["open"].get(str(NIT)) == 20,
@@ -161,8 +170,12 @@ try:
             p.goto(URL)
             w = wait_sw(p, NEW_CACHE)
             want = {f"data/q/{l['l']}.json" for l in LV} | {"index.html", "js/game.js", "js/i18n.js", "data/levels.json", "data/handbook.json"}
-            check(w["keys"] == [NEW_CACHE] and want <= set(w["files"]) and not any("archive" in f for f in w["files"]),
-                  f"{tag} update: the new worker activates, the old cache is gone ({w['keys']}), every class cached ({len(w['files'])} files), no archive")
+            check(OLD_CACHE not in w["keys"] and want <= set(w["files"]) and not any("archive" in f for f in w["files"]),
+                  f"{tag} update: {NEW_CACHE} takes control, {OLD_CACHE} is deleted, every class cached ({len(w['files'])} files), no archive")
+            others = p.evaluate(f"async () => Promise.all({json.dumps(OTHERS)}.map(async n => (await caches.has(n)) && "
+                                f"(await (await (await caches.open(n)).match('/' + n + '/marker')).text()) === n))")
+            check(sorted(w["keys"]) == sorted(OTHERS + [NEW_CACHE]) and all(others),
+                  f"{tag} {' and '.join(OTHERS)} are kept with their files when {NEW_CACHE} activates (caches now: {sorted(w['keys'])})")
             start(p)
             now = saved(p)
             check(now == old, f"{tag} after the update: saved progress exactly as {BEFORE} left it (start, doneN, open counts, bitmaps)")
@@ -238,6 +251,8 @@ try:
             SITE[0] = HERE
             check(res["n"][0] == res["o"][0] and res["n"][1] == res["o"][1] and not res["n"][2] and not res["o"][2],
                   f"[{dev} old Class 12 save] migrated exactly as {BEFORE} migrates it: same save, same classes open ({' '.join(res['n'][1])})")
+            check(len(res["n"][1]) == len(LV) and "locked" not in res["n"][1],
+                  f"[{dev} old Class 12 save] nothing locked: all {len(LV)} classes reachable")
 finally:
     srv.shutdown(); shutil.rmtree(TMP, ignore_errors=True); shutil.rmtree(PROF, ignore_errors=True)
 print(f"{fails} FAILED" if fails else "all offline browser checks passed")

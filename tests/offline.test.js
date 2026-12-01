@@ -2,7 +2,8 @@
 // 1) sw.js itself, run in a sandbox with a fake cache and network: a file neither cached nor reachable gets a real 503
 //    (short plain text) instead of nothing; a cached file still comes from the cache offline; core files must all
 //    succeed, every class is cached in the background (best effort), every install fetch uses cache: "reload",
-//    data/archive/ is never cached or answered; the old cache is deleted on activate; cache name setu-shilpa-v12.
+//    data/archive/ is never cached or answered; activate deletes only older setu-shilpa-* caches and keeps the other
+//    games' caches on the same site (ecos-*, bridgeworks-campus-*); cache name setu-shilpa-v13.
 // 2) game.js loadLevel() (sliced out of js/game.js, as tests/game.test.js does) rejects a failed load, so enterLevel()
 //    can show the message and Retry; enterLevel() catches it and keeps the full sentence in symbols-only mode.
 // 3) the English and Bengali text of the message and the button.
@@ -62,8 +63,11 @@ function world({ online = true, missing = [] } = {}) {
 (async () => {
   // ---- 1) sw.js
   let w = world();
-  check(w.CACHE === "setu-shilpa-v12", `cache name is setu-shilpa-v12 (got ${w.CACHE})`);
-  w.stores["setu-shilpa-v11"] = new Map([["x", new Response("old")]]);                      // the previous version's cache
+  check(w.CACHE === "setu-shilpa-v13", `cache name is setu-shilpa-v13 (got ${w.CACHE})`);
+  w.stores["setu-shilpa-v12"] = new Map([["x", new Response("old")]]);                      // the previous version's cache
+  w.stores["setu-shilpa-v11"] = new Map([["x", new Response("older")]]);                    // an even older one
+  const OTHERS = ["ecos-v8", "ecos-v7", "bridgeworks-campus-v18", "bridgeworks-campus-v16"]; // the other games on this site
+  OTHERS.forEach(n => { w.stores[n] = new Map([[ORIGIN.replace("FAILSPAN/", "x/") + n, new Response(n)]]); });
   await w.fire("install");
   const cached = [...w.stores[w.CACHE].keys()].map(u => u.replace(ORIGIN, ""));
   const core = ["", "index.html", "game.json", "js/unlock.js", "js/game.js", "data/levels.json", "vendor/three.module.min.js"];
@@ -73,7 +77,14 @@ function world({ online = true, missing = [] } = {}) {
   check(!cached.some(f => f.includes("archive")), "install caches nothing from data/archive/");
   check(w.fetched.length > 0 && w.fetched.every(f => f.cache === "reload"), `every install fetch uses cache: "reload" (${w.fetched.length} fetches)`);
   await w.fire("activate");
-  check(Object.keys(w.stores).join() === w.CACHE, "activate deletes the previous version's cache (setu-shilpa-v11)");
+  const left = Object.keys(w.stores).sort();
+  check(!left.includes("setu-shilpa-v12") && !left.includes("setu-shilpa-v11") && left.includes(w.CACHE),
+        `activate deletes the older setu-shilpa-v12 and setu-shilpa-v11 and keeps ${w.CACHE}`);
+  check(OTHERS.every(n => left.includes(n)) && left.length === OTHERS.length + 1,
+        `activate keeps every ecos-* and bridgeworks-campus-* cache (left: ${left.join(", ")})`);
+  let kept = true;
+  for (const n of OTHERS) { const v = w.stores[n] && w.stores[n].get(ORIGIN.replace("FAILSPAN/", "x/") + n); kept = kept && !!v && (await v.clone().text()) === n; }
+  check(kept, "...with their files untouched");
 
   w.net.online = false;
   let r = (await w.get("data/q/12.json")).responded;

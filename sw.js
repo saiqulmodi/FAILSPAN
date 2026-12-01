@@ -1,5 +1,5 @@
 /* sw.js — Offline-first PWA service worker for SETU-SHILPA (FAILSPAN) */
-const CACHE = "setu-shilpa-v12";
+const CACHE = "setu-shilpa-v13";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -36,7 +36,8 @@ self.addEventListener("install", e => {
 self.addEventListener("activate", e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      // only this game's old caches: BridgeWorks (bridgeworks-campus-*) and EcosSynthetica (ecos-*) share this site and keep theirs
+      .then(keys => Promise.all(keys.filter(k => k.startsWith("setu-shilpa-") && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
